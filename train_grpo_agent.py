@@ -72,10 +72,10 @@ class SmolDataEnv:
                 self.result = env.agent_final(self.sb, self.row)
         return self.result
 
-    def get_reward(self) -> float:
-        """Strict checker (v2) on /workdir/answer.txt; no file -> 0.0 (Harbor semantics)."""
+    def get_reward(self) -> float | None:
+        """Strict checker (v2) on /workdir/answer.txt; missing data -> None (ungraded), no file -> 0.0 (Harbor semantics)."""
         r = self._grade()["reward_v2"]
-        return 0.0 if r is None else float(r)
+        return None if r is None else float(r)
 
 
 def reward_lenient(completions, environments=None, **kw):
@@ -85,12 +85,21 @@ def reward_lenient(completions, environments=None, **kw):
 
 def reward_submitted(completions, environments=None, **kw):
     """Logged at weight 0: share of rollouts that wrote a non-empty answer.txt."""
-    return [1.0 if isinstance(e, SmolDataEnv) and e._grade().get("submitted") else 0.0 for e in (environments or [])]
+    out = []
+    for e in (environments or []):
+        if not isinstance(e, SmolDataEnv) or e._grade()["reward_v2"] is None:
+            out.append(None)
+        else:
+            out.append(1.0 if e._grade().get("submitted") else 0.0)
+    return out
 
 
 def reward_tool_calls(completions, environments=None, **kw):
     """Logged at weight 0: bash calls per rollout."""
-    return [float(e.n_calls) if isinstance(e, SmolDataEnv) else None for e in (environments or [])]
+    return [
+        float(e.n_calls) if isinstance(e, SmolDataEnv) and e._grade()["reward_v2"] is not None else None
+        for e in (environments or [])
+    ]
 
 
 def to_dataset(rows: list[dict]):
