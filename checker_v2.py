@@ -128,10 +128,10 @@ def _numeric(gold: str, cand: str, atol: float, rtol: float) -> tuple[float, str
     if c is None:
         return 0.0, "not_a_bare_number"
     (gv, gpct), (cv, cpct) = g, c
-    if numbers_match(gv, cv, atol, rtol):
-        return 1.0, "numeric"
-    # bridge only for a %-marked gold >= 1 answered as a fraction < 1 (v1 bridges any pair)
-    if gpct and not cpct and abs(gv) >= 1 > abs(cv) and numbers_match(gv, cv * 100, atol, rtol):
+    if gpct == cpct:
+        return (1.0, "numeric") if numbers_match(gv, cv, atol, rtol) else (0.0, "numeric_miss")
+    # bridge only when gold carries "%" and candidate is an unscaled fraction (v1 bridges any pair)
+    if gpct and not cpct and numbers_match(gv, cv * 100, atol, rtol):
         return 1.0, "numeric(percent_gold_fraction_pred)"
     return 0.0, "numeric_miss"
 
@@ -139,8 +139,9 @@ def _numeric(gold: str, cand: str, atol: float, rtol: float) -> tuple[float, str
 def _element(g: str, c: str, atol: float, rtol: float) -> bool:
     if canon(g) == canon(c):
         return True
-    gn, cn = parse_number(g), parse_number(c)
-    return gn is not None and cn is not None and numbers_match(gn[0], cn[0], atol, rtol)
+    if parse_number(g) is None:
+        return False
+    return _numeric(g, c, atol, rtol)[0] == 1.0
 
 
 def _list(gold: str, cand: str, mode: str, atol: float, rtol: float) -> tuple[float, str]:
